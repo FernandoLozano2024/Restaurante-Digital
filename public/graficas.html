@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 Analíticas de Pedidos</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #f3f5f9 0%, #e2eafc 100%);
+            color: #2c3e50;
+            min-height: 100vh;
+        }
+        .container {
+            margin-top: 30px;
+        }
+        .card-grafica {
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            background: white;
+            margin-bottom: 30px; 
+            height: 100%; 
+        }
+        /* Contenedor de canvas con altura fija para la gráfica de barras */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 400px; 
+            margin: 0 auto;
+        }
+        /* Contenedor de canvas para la gráfica de pasteles (mismo alto) */
+        .chart-container-pie {
+            position: relative;
+            width: 100%;
+            max-width: 400px; 
+            height: 400px; 
+            margin: 0 auto; 
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 class="text-center mb-4"><i class="bi bi-graph-up"></i> Reporte de Analíticas</h1>
+    
+    <div class="d-grid gap-2 mb-4">
+        <a href="/" class="btn btn-primary btn-lg"><i class="bi bi-arrow-left-circle"></i> Volver a la Terminal de Pedidos</a>
+    </div>
+
+    <div class="row">
+        
+        <div class="col-lg-6 mb-4">
+            <div class="card-grafica">
+                <h2 class="border-bottom pb-3 mb-4 text-primary text-center">Top 10 Productos Más Vendidos</h2>
+                <div class="chart-container">
+                    <canvas id="chartProductos"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-lg-6 mb-4">
+            <div class="card-grafica">
+                <h2 class="border-bottom pb-3 mb-4 text-primary text-center">Distribución de Ventas por Categoría</h2>
+                <div class="chart-container-pie">
+                    <canvas id="chartCategorias"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </div>
+    
+</div>
+
+<script>
+let productosChart = null; 
+let categoriasChart = null;
+
+// Menú local (debe coincidir con server.js) para mapear productos a categorías
+const menu = [
+    { id: 1, nombre: "🍔 Hamburguesa clásica", precio: 80, tipo: "comida" },
+    { id: 2, nombre: "🍟 Papas fritas", precio: 35, tipo: "comida" },
+    { id: 3, nombre: "🥤 Refresco cola", precio: 25, tipo: "bebida" },
+    { id: 4, nombre: "🌭 Hot dog", precio: 50, tipo: "comida" },
+    { id: 5, nombre: "🥛 Malteada vainilla", precio: 60, tipo: "bebida" },
+    { id: 6, nombre: "🍕 Pizza pepperoni", precio: 120, tipo: "comida" },
+    { id: 7, nombre: "🥗 Ensalada César", precio: 70, tipo: "comida" },
+    { id: 8, nombre: "🍣 Sushi roll", precio: 150, tipo: "comida" },
+    { id: 9, nombre: "🍹 Mojito", precio: 90, tipo: "bebida" },
+    { id:10, nombre: "🍩 Donas", precio: 40, tipo: "postres" }, 
+    { id:11, nombre: "🍺 Cerveza artesanal", precio: 55, tipo: "bebida" },
+    { id:12, nombre: "🥪 Sandwich", precio: 60, tipo: "comida" },
+    { id:13, nombre: "🍫 Chocolate caliente", precio: 30, tipo: "bebida" },
+    { id:14, nombre: "🍤 Camarones empanizados", precio: 130, tipo: "comida" },
+    { id:15, nombre: "🍷 Vino tinto", precio: 120, tipo: "bebida" },
+    { id:16, nombre: "🧁 Cupcake", precio: 35, tipo: "postres" }, 
+    { id:17, nombre: "🥂 Champagne", precio: 200, tipo: "bebida" },
+    { id:18, nombre: "🍝 Espagueti bolognesa", precio: 110, tipo: "comida" },
+    { id:19, nombre: "🫖 Té verde", precio: 25, tipo: "bebida" },
+    { id:20, nombre: "🍛 Curry de pollo", precio: 125, tipo: "comida" },
+    { id:21, nombre: "🧃 Jugo natural", precio: 30, tipo: "bebida" },
+    { id:22, nombre: "🌰 Mix de Nueces", precio: 45, tipo: "snacks" },
+    { id:23, nombre: "🍿 Palomitas de Caramelo", precio: 30, tipo: "snacks" },
+    { id:24, nombre: "🥨 Pretzels Salados", precio: 40, tipo: "snacks" }
+];
+
+// ---------------------------------------------------
+// 1. GRÁFICA DE BARRAS (Top Productos)
+// ---------------------------------------------------
+async function generarGraficaProductos(){
+    try {
+        const res = await fetch("/api/datos-grafica");
+        if (!res.ok) throw new Error(`Error al obtener datos: ${res.status}`);
+
+        const dataArray = await res.json();
+
+        const labels = dataArray.map(item => item.label);
+        const data = dataArray.map(item => item.cantidad);
+        
+        const backgroundColors = data.map((_, index) => 
+            index === 0 ? 'rgba(46, 204, 113, 0.8)' : 
+            index < 3 ? 'rgba(52, 152, 219, 0.7)' : 
+            'rgba(149, 165, 166, 0.6)'
+        );
+
+        const ctxProductos = document.getElementById("chartProductos");
+        if(productosChart) productosChart.destroy();
+        
+        productosChart = new Chart(ctxProductos,{
+            type:'bar',
+            data:{
+                labels: labels,
+                datasets:[{
+                    label:'Unidades Vendidas',
+                    data: data,
+                    backgroundColor: backgroundColors,
+                    borderWidth: 1
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio: false, 
+                indexAxis: 'y',
+                plugins:{
+                    legend:{display:false},
+                    title: { display: true, text: 'Unidades Vendidas (Histórico)' }
+                },
+                scales: {
+                    x: { beginAtZero: true }
+                }
+            }
+        });
+    } catch (error) {
+        console.error("Error al cargar la gráfica de productos:", error);
+    }
+}
+
+// ---------------------------------------------------
+// 2. GRÁFICA DE PASTELES (Distribución por Categoría)
+// ---------------------------------------------------
+async function generarGraficaCategorias(){
+    try {
+        const res = await fetch("/api/datos-grafica");
+        
+        if (!res.ok) throw new Error(`Error al obtener datos: ${res.status}`);
+
+        const dataArray = await res.json();
+        const ventasPorCategoria = {};
+
+        // 1. Mapear productos a categorías y sumar cantidades
+        dataArray.forEach(item => {
+            const productoEnMenu = menu.find(p => p.nombre === item.label);
+            const categoria = productoEnMenu ? productoEnMenu.tipo : 'otros';
+            ventasPorCategoria[categoria] = (ventasPorCategoria[categoria] || 0) + item.cantidad;
+        });
+
+        // 2. Preparar datos para el Pie Chart
+        const labels = Object.keys(ventasPorCategoria).map(l => l.toUpperCase());
+        const data = Object.values(ventasPorCategoria);
+        
+        const categoryColors = {
+            'comida': 'rgba(255, 99, 132, 0.8)',
+            'bebida': 'rgba(54, 162, 235, 0.8)',
+            'postres': 'rgba(255, 206, 86, 0.8)',
+            'snacks': 'rgba(75, 192, 192, 0.8)', // Color para Snacks
+            'otros': 'rgba(153, 102, 255, 0.8)'
+        };
+        const backgroundColors = Object.keys(ventasPorCategoria).map(cat => categoryColors[cat] || categoryColors.otros);
+
+        const ctxCategorias = document.getElementById("chartCategorias");
+        if(categoriasChart) categoriasChart.destroy();
+
+        categoriasChart = new Chart(ctxCategorias, {
+            type: 'pie',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: data,
+                    backgroundColor: backgroundColors,
+                    hoverOffset: 15
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false, 
+                plugins: {
+                    legend: {
+                        position: 'right',
+                    },
+                    title: {
+                        display: true,
+                        text: 'Unidades Vendidas por Tipo de Producto'
+                    }
+                }
+            }
+        });
+
+    } catch (error) {
+        console.error("Error al cargar la gráfica de categorías:", error);
+    }
+}
+
+
+// Cargar ambas gráficas al iniciar
+document.addEventListener("DOMContentLoaded", () => {
+    generarGraficaProductos();
+    generarGraficaCategorias();
+});
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
